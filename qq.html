@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>EPD · 打开 QQ 资料卡</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(120% 120% at 50% 0%, #1e293b 0%, #0f172a 60%);
+    color: #e2e8f0; padding: 24px;
+    font: 16px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .card {
+    width: 100%; max-width: 360px; text-align: center;
+    padding: 32px 24px 26px; border-radius: 22px;
+    background: rgba(30, 41, 59, .72);
+    border: 1px solid rgba(148, 163, 184, .18);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+  }
+  .badge {
+    width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 18px;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    font-size: 30px; font-weight: 800; color: #fff;
+    box-shadow: 0 10px 24px rgba(37, 99, 235, .35);
+  }
+  h1 { font-size: 21px; margin: 0 0 8px; letter-spacing: .02em; }
+  .sub { color: #94a3b8; font-size: 14px; margin: 0 0 20px; }
+  .uin {
+    font: 600 15px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #7dd3fc; letter-spacing: .06em;
+    background: rgba(56, 189, 248, .10); border: 1px solid rgba(56, 189, 248, .22);
+    border-radius: 999px; display: inline-block; padding: 7px 14px; margin-bottom: 22px;
+  }
+  .btn {
+    display: block; width: 100%; padding: 16px 18px; border-radius: 14px;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff;
+    font-size: 17px; font-weight: 700; text-decoration: none;
+    box-shadow: 0 12px 26px rgba(37, 99, 235, .35);
+    transition: transform .12s ease, filter .12s ease;
+  }
+  .btn:active { transform: scale(.98); filter: brightness(1.05); }
+  .btn.disabled { pointer-events: none; opacity: .45; }
+  .tip { margin: 18px 0 0; color: #94a3b8; font-size: 13px; }
+  .status { margin: 12px 0 0; min-height: 1.4em; color: #cbd5e1; font-size: 13px; }
+  .status.ok { color: #86efac; }
+  .status.err { color: #fca5a5; }
+  .foot { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(148,163,184,.14); color: #64748b; font-size: 12px; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="badge">Q</div>
+  <h1>QQ 资料卡</h1>
+  <p class="sub">墨水屏 NFC 名片 · 轻触直达</p>
+  <div class="uin" id="uinText">未指定号码</div>
+  <a class="btn disabled" id="openBtn" href="#" rel="noopener">打开 QQ 资料卡</a>
+  <p class="tip">若没有自动跳转，请点击上面的按钮。</p>
+  <p class="status" id="status"></p>
+  <div class="foot">NFC 只负责把这张页面打开；跳转到 QQ 由页面里的 mqqapi 链接完成。</div>
+</main>
+<script>
+(function () {
+  var statusEl = document.getElementById('status');
+  var btn = document.getElementById('openBtn');
+  var uinText = document.getElementById('uinText');
+  var raw = '';
+  try { raw = new URLSearchParams(location.search).get('uin') || ''; } catch (e) { raw = ''; }
+  raw = String(raw).trim();
+
+  function setStatus(text, cls) {
+    statusEl.textContent = text || '';
+    statusEl.className = 'status' + (cls ? ' ' + cls : '');
+  }
+
+  if (!/^\d{5,12}$/.test(raw)) {
+    uinText.textContent = '缺少有效的 QQ 号';
+    setStatus('链接里没有合法的 uin 参数（5–12 位数字）。', 'err');
+    return;
+  }
+
+  uinText.textContent = 'QQ ' + raw;
+  var target = 'mqqapi://card/show_pslcard?src_type=internal&source=sharecard&version=1&uin='
+             + encodeURIComponent(raw) + '&card_type=person';
+  btn.href = target;
+  btn.classList.remove('disabled');
+  btn.addEventListener('click', function () {
+    setStatus('正在唤起 QQ…若没反应，请确认已安装手机 QQ 并允许浏览器打开应用。');
+  });
+
+  /* 读卡后浏览器刚打开本页时没有用户点击，多数浏览器会拦截自定义 scheme’s 自动跳转；
+     这里仍尝试一次，被拦下时页面保持不变，用户点按钮即可。 */
+  var tried = false;
+  function tryOpen(auto) {
+    if (tried) return;
+    tried = true;
+    setStatus(auto ? '正在唤起 QQ…若没有自动跳转，请点击上方按钮。' : '正在唤起 QQ…');
+    try { window.location.href = target; } catch (e) { setStatus('自动唤起被浏览器拦截，请点击上方按钮。', 'err'); }
+    if (auto) {
+      setTimeout(function () {
+        if (!document.hidden) setStatus('若未弹出 QQ，请点击上方按钮。');
+      }, 1500);
+    }
+  }
+  setTimeout(function () { tryOpen(true); }, 450);
+})();
+</script>
+</body>
+</html>
